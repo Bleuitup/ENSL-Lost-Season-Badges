@@ -1,11 +1,13 @@
 # Release notes
 
-## v1.01 — prepared 2026-12-08
+## v1.01 — published by Bleu, confirmed 2026-12-08
 
 - Earned medals now appear in the main-menu badge picker when the player is not on a server. A new client hook (`lua/ENSLLostSeasonBadges/Client.lua`, after `Badges_Client.lua`) marks the local account's own awards as owned. Previously only servers running the mod granted them, so the menu never listed them.
 - Servers still validate every selection against their own grants; nothing changes for unlisted accounts or servers without the mod.
 - Tests cover menu ownership for a recipient, a non-recipient, no Steam ID, and a later Hive profile fetch. The harness also stubs `Client.GetVerbosityLevel` and `PrecacheAsset`, which the 346 beta badge code now calls.
 - Bleu confirmed the menu fix works in game through Launch Pad on 2026-12-08.
+
+**Publication:** Bleu uploaded v1.01 to [Workshop item 3802094438](https://steamcommunity.com/sharedfiles/filedetails/?id=3802094438); Steam shows it updated 2026-12-08 18:14 UTC. Git tag **v1.01** marks the uploaded package commit **84f90a2**.
 
 ## v1.0 — published by Bleu, confirmed 2026-09-16
 
