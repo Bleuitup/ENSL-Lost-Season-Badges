@@ -21,7 +21,7 @@ local function exists(file)
     return false
 end
 
-local function newVM(isServer, clientIndex, savedOptions)
+local function newVM(isServer, clientIndex, savedOptions, localUserId)
     local env = setmetatable({}, { __index = _G })
     env._G = env
     env.events, env.network, env.loaded, env.postHooks = {}, {}, {}, {}
@@ -39,6 +39,7 @@ local function newVM(isServer, clientIndex, savedOptions)
     env.Log, env.PROFILE, env.Print = function() end, function() end, function() end
     env.GetHasDLC, env.GetOwnsItem = function() return false end, function() return false end
     env.GetBadgeCustomizer = function() return nil end
+    env.PrecacheAsset = function(asset) return asset end
     env.Locale = { ResolveString = function(s) return s end }
     env.Shared = {
         Message = function() end,
@@ -88,7 +89,9 @@ local function newVM(isServer, clientIndex, savedOptions)
     else
         env.Client = {
             HookNetworkMessage = function(name,fn) env.network[name] = fn end,
-            GetIsConnected = function() return connections[clientIndex] ~= nil end,
+            GetIsConnected = function() return clientIndex ~= nil and connections[clientIndex] ~= nil end,
+            GetSteamId = function() return localUserId or 0 end,
+            GetVerbosityLevel = function() return 0 end,
             GetOptionString = function(key,default) return env.options[key] or default end,
             SetOptionString = function(key,value) env.options[key] = value end,
             SendNetworkMessage = function(name,msg) server.network[name](connections[clientIndex],msg) end
@@ -110,7 +113,7 @@ local function connect(index,userId,options,virtual)
         GetIsVirtual = function() return virtual or false end
     }
     connections[index] = client
-    clientVMs[index] = newVM(false,index,options)
+    clientVMs[index] = newVM(false,index,options,not virtual and userId or 0)
     event(server,'ClientConnect',client)
     return clientVMs[index],client
 end
@@ -131,7 +134,7 @@ local secondBadge = 'ensl_lost_s14_bronze'
 local secondId = assert(server.gBadges[secondBadge])
 assert(bleu.Badges_GetOwnedBadges()[secondId] == 960, 'Bleu did not receive earned S14 bronze')
 assert(bleu.options.Badge7 == badgeName or bleu.options.Badge8 == badgeName, 'Native empty-slot auto-selection failed')
-assert(not bleu.loaded['lua/ENSLLostSeasonBadges/Recipients_Server.lua'], 'Client loaded server assignment logic')
+assert(bleu.loaded['lua/ENSLLostSeasonBadges/Client.lua'], 'Client menu ownership hook not loaded')
 local textures,names = bleu.Badges_GetBadgeTextures(21,'scoreboard')
 local function contains(list,value)
     for _,item in ipairs(list) do if item == value then return true end end
@@ -192,4 +195,23 @@ for userId, earned in pairs(server.ENSL_LostSeasonBadges.Recipients) do
 end
 print('Verified all native entitlements: ' .. checkedAwards .. ' awards across ' .. checkedAccounts .. ' accounts')
 
-print('PASS: native registration, metadata, owner-only grants, permitted slots, selection, exact hover name, late-join visibility, reconnect, existing choices, virtual-client exclusion and fresh-VM reload')
+-- Main menu: no server connection, so only the client hook can mark ownership.
+local menu = newVM(false, nil, {}, ownerId)
+assert(menu.Badges_GetOwnedBadges()[menu.gBadges[badgeName]] == 960, 'Menu did not list earned S13 gold')
+assert(menu.Badges_GetOwnedBadges()[menu.gBadges[secondBadge]] == 960, 'Menu did not list earned S14 bronze')
+for _,award in ipairs(menu.ENSL_LostSeasonBadges.Awards) do
+    if award.name ~= badgeName and award.name ~= secondBadge then
+        assert(not menu.Badges_GetOwnedBadges()[menu.gBadges[award.name]], 'Menu listed an unearned award')
+    end
+end
+menu.Badges_FetchBadges(nil, { 'ensl_s12_d3_gold' }) -- Hive profile arrives later.
+assert(menu.Badges_GetOwnedBadges()[menu.gBadges[badgeName]] == 960, 'Hive profile fetch dropped earned award')
+assert(menu.Badges_GetOwnedBadges()[menu.gBadges['ensl_s12_d3_gold']], 'Hive profile badges lost')
+local stranger = newVM(false, nil, {}, ownerId + 1)
+for _,award in ipairs(stranger.ENSL_LostSeasonBadges.Awards) do
+    assert(not stranger.Badges_GetOwnedBadges()[stranger.gBadges[award.name]], 'Menu listed award for non-recipient')
+end
+local noSteam = newVM(false, nil, {}, 0)
+assert(not noSteam.Badges_GetOwnedBadges()[noSteam.gBadges[badgeName]], 'Menu granted award without a Steam ID')
+
+print('PASS: native registration, metadata, owner-only grants, main-menu ownership, permitted slots, selection, exact hover name, late-join visibility, reconnect, existing choices, virtual-client exclusion and fresh-VM reload')
